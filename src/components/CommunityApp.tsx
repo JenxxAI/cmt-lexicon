@@ -3,6 +3,7 @@ import { SandboxPreview } from "./SandboxPreview";
 
 import Link from "next/link";
 import "./community-ui.css";
+import { CommunitySkeleton } from "./CommunitySkeleton";
 import { ProjectBookmark } from "./ProjectBookmark";
 import { CommunityBrowseCard } from "./CommunityBrowseCard";
 import { CommunityShell } from "./CommunityShell";
@@ -344,7 +345,13 @@ export function CommunityApp({
           <CommunityEditor client={client} session={session} />
         )}
         {!ready ? (
-          <RequestStatus pending>Connecting to the community…</RequestStatus>
+          view === "project" || view === "edit" ? (
+            <CommunitySkeleton detail />
+          ) : view !== "auth" && view !== "create" ? (
+            <CommunitySkeleton />
+          ) : (
+            <RequestStatus pending>Connecting to the community…</RequestStatus>
+          )
         ) : (
           <>
             {!client && (
@@ -495,7 +502,7 @@ function CommunityGallery({
   }, []);
   const [page, setPage] = useState(0);
   const [count, setCount] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [error, setError] = useState("");
   const previewUrls = previewUrlsFor(
@@ -666,12 +673,10 @@ function CommunityGallery({
       </form>
       <p role="status" className="my-4 text-sm text-muted">
         {loading
-          ? "Loading projects…"
+          ? ""
           : `${count} ${view === "moderate" ? "pending" : "matching"} projects`}
       </p>
-      <RequestStatus pending={loading}>
-        Fetching the latest projects…
-      </RequestStatus>
+      {loading && <CommunitySkeleton />}
       {error && (
         <p role="alert" className="mb-4 text-red">
           {error}
@@ -951,7 +956,7 @@ function CommunityEdit({
       return;
     }
     client
-      .project(id)
+      .project(id, true)
       .then(({ data, error }) => {
         if (!alive) return;
         if (error || !data || data.owner_id !== session.user.id)
@@ -978,7 +983,7 @@ function CommunityEdit({
       </p>
     );
   if (!project || project.owner_id !== session.user.id)
-    return <RequestStatus pending>Loading your project…</RequestStatus>;
+    return <CommunitySkeleton detail />;
   return (
     <CommunityEditor
       key={`${project.id}:${session.user.id}`}
@@ -1827,7 +1832,7 @@ function CommunityDetail({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState("");
   const [active, setActive] = useState<SampleLanguage>("html");
   const previewUrls = previewUrlsFor(client, project?.previews ?? []);
@@ -1843,7 +1848,7 @@ function CommunityDetail({
     }
     let alive = true;
     setLoading(true);
-    Promise.resolve(client.project(id))
+    Promise.resolve(client.project(id, !!session))
       .then(({ data, error }) => {
         if (!alive) return;
         if (error) setError(message(error));
@@ -1887,7 +1892,7 @@ function CommunityDetail({
   if (!project)
     return (
       <div className="my-8 rounded-2xl bg-surface p-6">
-        <RequestStatus pending={loading}>Loading project…</RequestStatus>
+        {loading && <CommunitySkeleton detail />}
         {error && (
           <p role="alert" className="text-red">
             {error}

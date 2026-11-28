@@ -1,4 +1,5 @@
 import { withBasePath } from "./base-path";
+import { createCommunityCache } from "./community-cache";
 import { communityFetch } from "./community-resilience";
 import type { CommunitySession } from "./community-session";
 import type { CommunityProject, CommunitySummary } from "./community";
@@ -10,8 +11,17 @@ type Result<T> = {
 };
 type Listener = (event: string, session: CommunitySession | null) => void;
 const listeners = new Set<Listener>();
+const projectCache = createCommunityCache();
+let account: string | null | undefined;
+function trackAccount(session: CommunitySession | null) {
+  const next = session?.user.id ?? null;
+  if (next !== account) projectCache.clear();
+  account = next;
+}
 let channel: BroadcastChannel | null = null;
 function notify(session: CommunitySession | null) {
+  projectCache.clear();
+  trackAccount(session);
   listeners.forEach((listener) =>
     listener(session ? "SIGNED_IN" : "SIGNED_OUT", session),
   );
@@ -37,7 +47,12 @@ async function request<T>(path: string, body?: unknown): Promise<Result<T>> {
 const client = {
   auth: {
     async getSession() {
-      return request<{ session: CommunitySession | null }>("session/");
+      const result = await request<{ session: CommunitySession | null }>(
+        "session/",
+      );
+      if (!result.error) trackAccount(result.data.session);
+      else projectCache.clear();
+      return result;
     },
     onAuthStateChange(listener: Listener) {
       listeners.add(listener);
@@ -63,6 +78,7 @@ const client = {
       return result;
     },
     async signOut() {
+      projectCache.clear();
       const result = await request<null>("logout/", {});
       if (!result.error) {
         notify(null);
@@ -91,18 +107,44 @@ const client = {
     source?: string;
     author?: string;
   }) {
-    return request<CommunitySummary[]>(
-      `projects/?${new URLSearchParams({ ...options, page: String(options.page) })}`,
-    );
+    const path = `projects/?${new URLSearchParams({ ...options, page: String(options.page) })}`;
+    const fetcher = () => request<CommunitySummary[]>(path);
+    // Only the public, approved gallery is retained. Private views always reauthorize.
+    return options.view === "browse"
+      ? projectCache.read(
+          path,
+          fetcher,
+          (result) =>
+            !result.error &&
+            result.data.every((item) => item.status === "approved"),
+        )
+      : fetcher();
   },
   bookmark(id: string) {
     return request<boolean>(`bookmark/?${new URLSearchParams({ id })}`);
   },
-  project(id: string) {
-    return request<CommunityProject>(`project/?${new URLSearchParams({ id })}`);
+  project(id: string, fresh = false) {
+    const path = `project/?${new URLSearchParams({ id })}`;
+    const fetcher = () => request<CommunityProject>(path);
+    return fresh
+      ? fetcher()
+      : projectCache.read(
+          path,
+          fetcher,
+          (result) => !result.error && result.data?.status === "approved",
+        );
   },
-  rpc(name: string, args?: Record<string, unknown>) {
-    return request<unknown>("rpc/", { name, args });
+  async rpc(name: string, args?: Record<string, unknown>) {
+    if (name === "is_community_moderator")
+      return request<unknown>("rpc/", { name, args });
+    projectCache.clear();
+    try {
+      const result = await request<unknown>("rpc/", { name, args });
+      if (!result.error) channel?.postMessage("changed");
+      return result;
+    } finally {
+      projectCache.clear();
+    }
   },
 };
 let initialized = false;
@@ -120,6 +162,7 @@ export function getCommunityClient(): CommunityClient {
       /* Storage may be disabled. */
     }
     const sync = () => {
+      projectCache.clear();
       void client.auth
         .getSession()
         .then((result) => {

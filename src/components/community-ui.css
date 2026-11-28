@@ -572,3 +572,19 @@
     animation: none;
   }
 }
+
+/* Opacity only: stable geometry, theme-aware colors, no forced motion. */
+.community-skeleton {
+  background: var(--color-line);
+  animation: community-skeleton-pulse 1.6s ease-in-out infinite;
+}
+@keyframes community-skeleton-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .community-skeleton {
+    animation: none;
+  }
+}
