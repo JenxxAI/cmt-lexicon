@@ -152,3 +152,23 @@ Local verification uses the in-memory Postgres suite (`npm test`) to cover
 ownership, moderation reset, stale revision rejection, image validation, quota
 sharing, bookmark isolation, revoked sessions and public visibility. Authenticated
 browser verification still requires a disposable GitHub-backed account.
+
+### Project loading and browser cache
+
+Community galleries, project details and the edit loader show skeletons while
+requests are pending, with a slow-connection message after five seconds. Gallery
+covers keep their aspect ratio and show a skeleton until the image loads. Pulse
+and fade animations respect reduced-motion preferences.
+
+Approved browse results and approved project details use a bounded, 30-second
+in-memory cache (up to 16 responses), keyed by the full request including filters
+and pagination. Concurrent identical requests share one fetch. Errors and private
+project responses are not retained; My submissions, Saved projects and moderation
+queries always go to the server. Signed-in detail views and the edit loader bypass
+the cache so editing/review uses the current revision. No responses are saved to
+localStorage, IndexedDB, or a service worker, and API HTTP no-store headers remain
+unchanged. Public content can be up to 30 seconds old on repeat visits.
+
+Account changes, logout, focus refresh, cross-tab change notifications and project
+mutations clear the cache. Requests started before invalidation cannot refill it.
+This enhancement requires no additional database migration.

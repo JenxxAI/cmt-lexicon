@@ -13,6 +13,7 @@ export function CommunityBrowseCard({
   title: string;
   cover?: string;
 }) {
+  const [loadedCover, setLoadedCover] = useState<string | null>(null);
   const [failedCover, setFailedCover] = useState<string | null>(null);
   return (
     <li className="min-w-0">
@@ -22,15 +23,24 @@ export function CommunityBrowseCard({
       >
         <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-paper">
           {cover && failedCover !== cover ? (
-            // eslint-disable-next-line @next/next/no-img-element -- same-origin, short-lived preview URL
-            <img
-              src={cover}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              onError={() => setFailedCover(cover)}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
+            <>
+              {loadedCover !== cover && (
+                <div
+                  aria-hidden="true"
+                  className="community-skeleton absolute inset-0"
+                />
+              )}
+              {/* eslint-disable-next-line @next/next/no-img-element -- same-origin preview URL */}
+              <img
+                src={cover}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                onLoad={() => setLoadedCover(cover)}
+                onError={() => setFailedCover(cover)}
+                className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-200 motion-reduce:transition-none ${loadedCover === cover ? "opacity-100" : "opacity-0"}`}
+              />
+            </>
           ) : (
             <div
               aria-hidden="true"
